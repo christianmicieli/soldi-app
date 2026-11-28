@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Soldi — Entrate, Uscite e Mesi</title>
+  <meta name="description" content="Gestisci facilmente totale disponibile, entrate, uscite, categorie personalizzate e movimenti mese per mese su Mac e iPhone." />
+
+  <!-- PWA & iOS Safari Web App support -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f7" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Soldi" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header (Desktop nav + Brand + Quick Theme toggle) -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand" id="brand-home-btn" aria-label="Torna alla panoramica">
+          <span class="brand-badge" aria-hidden="true">€</span>
+          <span class="brand-name">Soldi</span>
+        </button>
+
+        <nav class="desktop-nav" aria-label="Navigazione principale">
+          <button type="button" class="nav-pill is-active" data-view="home">Panoramica</button>
+          <button type="button" class="nav-pill" data-view="months">Mesi</button>
+          <button type="button" class="nav-pill" data-view="categories">Categorie</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn" id="theme-toggle-btn" aria-label="Cambia tema" title="Cambia tema">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- VIEW 1: PANORAMICA (Home) -->
+      <section id="view-home" class="view is-active" aria-labelledby="home-balance-label">
+        <!-- Hero Balance Card -->
+        <div class="hero-card">
+          <div class="hero-top">
+            <span id="home-balance-label" class="hero-label">Totale disponibile</span>
+            <button type="button" class="hero-month-chip" id="home-current-month-link" title="Vai al dettaglio del mese corrente">
+              <span id="home-current-month-label">Novembre 2026</span>
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="hero-balance" id="total-balance">€ 0,00</div>
+
+          <div class="hero-substats">
+            <div class="substat substat-income">
+              <span class="substat-dot"></span>
+              <span class="substat-title">Entrate mese</span>
+              <strong id="home-month-income">+€ 0,00</strong>
+            </div>
+            <div class="substat substat-expense">
+              <span class="substat-dot"></span>
+              <span class="substat-title">Uscite mese</span>
+              <strong id="home-month-expense">-€ 0,00</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Action Buttons -->
+        <div class="action-grid">
+          <button type="button" class="action-btn action-income" id="btn-add-income">
+            <span class="action-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+            </span>
+            <span class="action-text">
+              <strong>Entrata</strong>
+              <small>Aggiungi incasso</small>
+            </span>
+          </button>
+
+          <button type="button" class="action-btn action-expense" id="btn-add-expense">
+            <span class="action-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"></path>
+              </svg>
+            </span>
+            <span class="action-text">
+              <strong>Uscita</strong>
+              <small>Registra spesa</small>
+            </span>
+          </button>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="section-header">
+          <h2>Ultimi movimenti</h2>
+          <button type="button" class="text-link" id="go-to-months-btn">Vedi per mese →</button>
+        </div>
+
+        <div id="home-transactions-list" class="transactions-container"></div>
+      </section>
+
+      <!-- VIEW 2: MESI (Monthly Archive & Switcher) -->
+      <section id="view-months" class="view" aria-labelledby="months-heading" hidden>
+        <!-- Sticky Top Month Switcher -->
+        <div class="month-switcher-card">
+          <div class="month-switcher-row">
+            <button type="button" class="switcher-arrow" id="prev-month-btn" aria-label="Mese precedente">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"></path>
+              </svg>
+            </button>
+
+            <div class="switcher-center">
+              <button type="button" class="switcher-title-btn" id="month-picker-trigger" aria-label="Seleziona mese e anno">
+                <h1 id="months-heading" class="switcher-title">Novembre 2026</h1>
+                <svg class="chevron-down" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
+                </svg>
+              </button>
+              <button type="button" class="today-pill" id="jump-current-month-btn" hidden>Torna a questo mese</button>
+            </div>
+
+            <button type="button" class="switcher-arrow" id="next-month-btn" aria-label="Mese successivo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Quick horizontal pills around selected month -->
+          <div class="month-pills-strip" id="month-pills-strip" role="tablist" aria-label="Mensilità rapide"></div>
+        </div>
+
+        <!-- Monthly KPI Summary -->
+        <div class="month-summary-grid">
+          <div class="summary-card">
+            <span class="summary-label">Entrate</span>
+            <strong class="summary-value text-income" id="month-total-income">+€ 0,00</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Uscite</span>
+            <strong class="summary-value text-expense" id="month-total-expense">-€ 0,00</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Bilancio mese</span>
+            <strong class="summary-value" id="month-net-balance">€ 0,00</strong>
+          </div>
+        </div>
+
+        <!-- Category Breakdown for Selected Month -->
+        <div class="card breakdown-card" id="month-breakdown-card" hidden>
+          <div class="breakdown-header">
+            <h2>Spese per categoria</h2>
+            <button type="button" class="text-link small-link" id="clear-cat-filter-btn" hidden>Mostra tutte</button>
+          </div>
+          <div id="month-category-breakdown" class="breakdown-list"></div>
+        </div>
+
+        <!-- Filter & Quick Add for Selected Month -->
+        <div class="months-toolbar">
+          <div class="segmented-control" role="tablist" aria-label="Filtra movimenti">
+            <button type="button" class="seg-btn is-active" data-filter="all">Tutti</button>
+            <button type="button" class="seg-btn" data-filter="expense">Uscite</button>
+            <button type="button" class="seg-btn" data-filter="income">Entrate</button>
+          </div>
+          <div class="months-quick-add">
+            <button type="button" class="mini-btn mini-income" id="month-add-income-btn">+ Entrata</button>
+            <button type="button" class="mini-btn mini-expense" id="month-add-expense-btn">- Uscita</button>
+          </div>
+        </div>
+
+        <!-- Month Transaction List -->
+        <div id="month-transactions-list" class="transactions-container"></div>
+      </section>
+
+      <!-- VIEW 3: CATEGORIE & IMPOSTAZIONI -->
+      <section id="view-categories" class="view" aria-labelledby="categories-heading" hidden>
+        <div class="page-head">
+          <h1 id="categories-heading">Categorie</h1>
+          <button type="button" class="primary-btn small-btn" id="btn-new-category">+ Nuova categoria</button>
+        </div>
+
+        <div class="segmented-control full-width" role="tablist" aria-label="Tipo di categoria">
+          <button type="button" class="seg-btn is-active" data-cat-tab="expense">Categorie Uscite</button>
+          <button type="button" class="seg-btn" data-cat-tab="income">Categorie Entrate</button>
+        </div>
+
+        <div id="categories-manage-list" class="card list-card"></div>
+
+        <!-- Settings & Backup Card -->
+        <div class="section-header mt-lg">
+          <h2>Impostazioni e Backup</h2>
+        </div>
+
+        <div class="card settings-card">
+          <div class="settings-row">
+            <div class="settings-info">
+              <strong>Saldo iniziale</strong>
+              <small>Importo base prima dei movimenti registrati</small>
+            </div>
+            <div class="settings-control">
+              <button type="button" class="secondary-btn" id="btn-edit-initial-balance">
+                <span id="initial-balance-display">€ 0,00</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-info">
+              <strong>Esporta backup (JSON)</strong>
+              <small>Salva o trasferisci i dati tra Mac e iPhone</small>
+            </div>
+            <div class="settings-control">
+              <button type="button" class="secondary-btn" id="btn-export-json">Esporta</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-info">
+              <strong>Importa backup (JSON)</strong>
+              <small>Ripristina movimenti e categorie da file</small>
+            </div>
+            <div class="settings-control">
+              <label class="secondary-btn file-btn">
+                Importa
+                <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-info">
+              <strong>Tema interfaccia</strong>
+              <small>Segui il dispositivo o scegli manualmente</small>
+            </div>
+            <div class="settings-control">
+              <select id="theme-select" class="select-control" aria-label="Tema interfaccia">
+                <option value="system">Automatico</option>
+                <option value="light">Chiaro</option>
+                <option value="dark">Scuro</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-row danger-row">
+            <div class="settings-info">
+              <strong>Cancella tutti i dati</strong>
+              <small>Rimuove tutti i movimenti e ripristina le categorie predefinite</small>
+            </div>
+            <div class="settings-control">
+              <button type="button" class="danger-outline-btn" id="btn-reset-all">Cancella</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar (iPhone / Mobile) -->
+    <nav class="bottom-tabbar" aria-label="Navigazione mobile">
+      <button type="button" class="tab-item is-active" data-view="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5"></path>
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+        </svg>
+        <span>Panoramica</span>
+      </button>
+      <button type="button" class="tab-item" data-view="months">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+          <path d="M16 2v4M8 2v4M3 10h18"></path>
+        </svg>
+        <span>Mesi</span>
+      </button>
+      <button type="button" class="tab-item" data-view="categories">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h10"></path>
+        </svg>
+        <span>Categorie</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: ADD / EDIT TRANSACTION -->
+  <div class="modal-backdrop" id="tx-modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="tx-modal-title">Nuova uscita</h2>
+        <button type="button" class="close-btn" id="tx-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="tx-form" class="modal-body" novalidate>
+        <!-- Type Switcher inside modal -->
+        <div class="segmented-control full-width" role="tablist" aria-label="Tipo movimento">
+          <button type="button" class="seg-btn" id="tx-type-income" data-tx-type="income">+ Entrata</button>
+          <button type="button" class="seg-btn is-active" id="tx-type-expense" data-tx-type="expense">- Uscita</button>
+        </div>
+
+        <!-- Amount Input -->
+        <div class="amount-box">
+          <span class="currency-prefix">€</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            id="tx-amount"
+            class="amount-input"
+            placeholder="0,00"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <p class="form-error" id="tx-error" hidden></p>
+
+        <!-- Category Picker -->
+        <div class="field-group">
+          <div class="field-label-row">
+            <label>Categoria</label>
+            <button type="button" class="text-link small-link" id="tx-quick-new-cat">+ Personalizza</button>
+          </div>
+          <div id="tx-category-grid" class="category-picker-grid"></div>
+        </div>
+
+        <!-- Note & Date -->
+        <div class="two-col-fields">
+          <div class="field-group">
+            <label for="tx-note">Nota (opzionale)</label>
+            <input type="text" id="tx-note" class="text-input" placeholder="Es. Supermercato, Cena..." maxlength="80" />
+          </div>
+          <div class="field-group">
+            <label for="tx-date">Data</label>
+            <input type="date" id="tx-date" class="text-input" required />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="danger-outline-btn" id="tx-delete-btn" hidden>Elimina</button>
+          <button type="submit" class="primary-btn grow-btn" id="tx-save-btn">Salva</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT CATEGORY -->
+  <div class="modal-backdrop" id="cat-modal-backdrop" hidden>
+    <div class="modal-sheet modal-compact" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="cat-modal-title">Nuova categoria</h2>
+        <button type="button" class="close-btn" id="cat-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="cat-form" class="modal-body" novalidate>
+        <div class="segmented-control full-width" role="tablist" aria-label="Tipo categoria">
+          <button type="button" class="seg-btn is-active" data-cat-form-type="expense">Uscita</button>
+          <button type="button" class="seg-btn" data-cat-form-type="income">Entrata</button>
+        </div>
+
+        <div class="field-group">
+          <label for="cat-name-input">Nome categoria</label>
+          <input type="text" id="cat-name-input" class="text-input" placeholder="Es. Palestra, Caffè, Bonus..." maxlength="32" required />
+        </div>
+
+        <div class="field-group">
+          <label for="cat-emoji-custom">Icona (scegli o scrivi un'emoji)</label>
+          <div class="emoji-row">
+            <input type="text" id="cat-emoji-custom" class="emoji-preview-input" maxlength="4" value="🏷️" aria-label="Emoji selezionata" />
+            <div id="cat-emoji-grid" class="emoji-grid"></div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Colore</label>
+          <div id="cat-color-grid" class="color-grid"></div>
+        </div>
+
+        <p class="form-error" id="cat-error" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="danger-outline-btn" id="cat-delete-btn" hidden>Elimina</button>
+          <button type="submit" class="primary-btn grow-btn">Salva categoria</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MONTH/YEAR QUICK PICKER -->
+  <div class="modal-backdrop" id="month-picker-backdrop" hidden>
+    <div class="modal-sheet modal-compact" role="dialog" aria-modal="true" aria-labelledby="month-picker-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="month-picker-title">Scegli mensilità</h2>
+        <button type="button" class="close-btn" id="month-picker-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="year-selector-row">
+          <button type="button" class="switcher-arrow" id="picker-prev-year" aria-label="Anno precedente">‹</button>
+          <strong id="picker-year-label" class="picker-year">2026</strong>
+          <button type="button" class="switcher-arrow" id="picker-next-year" aria-label="Anno successivo">›</button>
+        </div>
+        <div id="picker-months-grid" class="picker-months-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: INITIAL BALANCE -->
+  <div class="modal-backdrop" id="balance-modal-backdrop" hidden>
+    <div class="modal-sheet modal-compact" role="dialog" aria-modal="true" aria-labelledby="balance-modal-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="balance-modal-title">Saldo iniziale</h2>
+        <button type="button" class="close-btn" id="balance-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <form id="balance-form" class="modal-body" novalidate>
+        <p class="helper-text">Imposta il saldo di partenza prima di registrare i tuoi movimenti (può essere anche 0 o negativo).</p>
+        <div class="amount-box">
+          <span class="currency-prefix">€</span>
+          <input type="text" inputmode="decimal" id="initial-balance-input" class="amount-input" placeholder="0,00" />
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="primary-btn grow-btn">Salva saldo iniziale</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM ACTION -->
+  <div class="modal-backdrop" id="confirm-modal-backdrop" hidden>
+    <div class="modal-sheet modal-compact" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title">Conferma</h2>
+        <button type="button" class="close-btn" id="confirm-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" class="helper-text"></p>
+        <div class="modal-footer">
+          <button type="button" class="secondary-btn grow-btn" id="confirm-cancel-btn">Annulla</button>
+          <button type="button" class="danger-btn grow-btn" id="confirm-ok-btn">Conferma</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
