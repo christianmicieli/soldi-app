@@ -1296,13 +1296,31 @@
 
   // ---- Service Worker Registration ----
   function registerSW() {
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {
+    if (!('serviceWorker' in navigator)) return;
+
+    let refreshing = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          const checkUpdate = () => reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') checkUpdate();
+          });
+          window.addEventListener('pageshow', checkUpdate);
+        })
+        .catch(() => {
           // Ignore if served from file:// or unsupported context
         });
-      });
-    }
+    });
   }
 
   // ---- Init ----
