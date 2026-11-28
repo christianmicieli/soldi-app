@@ -238,10 +238,17 @@
   // ---- Theme ----
   function applyTheme() {
     const theme = state.settings.theme;
+    const metaLight = document.getElementById('meta-theme-light');
+    const metaDark = document.getElementById('meta-theme-dark');
     if (theme === 'system') {
       document.documentElement.removeAttribute('data-theme');
+      if (metaLight) metaLight.setAttribute('content', '#f5f5f7');
+      if (metaDark) metaDark.setAttribute('content', '#0b0b0f');
     } else {
       document.documentElement.setAttribute('data-theme', theme);
+      const color = theme === 'dark' ? '#0b0b0f' : '#f5f5f7';
+      if (metaLight) metaLight.setAttribute('content', color);
+      if (metaDark) metaDark.setAttribute('content', color);
     }
     const sel = document.getElementById('theme-select');
     if (sel) sel.value = theme;
@@ -327,6 +334,8 @@
       btn.classList.toggle('is-active', btn.dataset.view === viewName);
     });
     render();
+    const mainEl = document.querySelector('.main-content');
+    if (mainEl) mainEl.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
