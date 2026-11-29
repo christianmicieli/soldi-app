@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soldi-app-v5';
+const CACHE_NAME = 'soldi-app-v6';
 const ASSETS = [
   './',
   './index.html',
