@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soldi-app-v3';
+const CACHE_NAME = 'soldi-app-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request, { cache: 'no-cache' })
+    fetch(event.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
