@@ -236,22 +236,43 @@
   }
 
   // ---- Theme ----
+  const systemDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function updateThemeColorMeta(color) {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = color;
+    document.head.appendChild(meta);
+  }
+
   function applyTheme() {
     const theme = state.settings.theme;
-    const metaLight = document.getElementById('meta-theme-light');
-    const metaDark = document.getElementById('meta-theme-dark');
+    const isDark = theme === 'dark' || (theme === 'system' && Boolean(systemDarkQuery && systemDarkQuery.matches));
+    const bgColor = isDark ? '#0b0b0f' : '#f5f5f7';
+
     if (theme === 'system') {
       document.documentElement.removeAttribute('data-theme');
-      if (metaLight) metaLight.setAttribute('content', '#f5f5f7');
-      if (metaDark) metaDark.setAttribute('content', '#0b0b0f');
     } else {
       document.documentElement.setAttribute('data-theme', theme);
-      const color = theme === 'dark' ? '#0b0b0f' : '#f5f5f7';
-      if (metaLight) metaLight.setAttribute('content', color);
-      if (metaDark) metaDark.setAttribute('content', color);
     }
+
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    document.documentElement.style.backgroundColor = bgColor;
+    if (document.body) {
+      document.body.style.backgroundColor = bgColor;
+    }
+
+    updateThemeColorMeta(bgColor);
+
     const sel = document.getElementById('theme-select');
     if (sel) sel.value = theme;
+  }
+
+  if (systemDarkQuery && typeof systemDarkQuery.addEventListener === 'function') {
+    systemDarkQuery.addEventListener('change', () => {
+      if (state.settings.theme === 'system') applyTheme();
+    });
   }
 
   function cycleTheme() {
