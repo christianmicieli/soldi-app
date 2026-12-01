@@ -30,6 +30,7 @@
 
         <nav class="desktop-nav" aria-label="Navigazione principale">
           <button type="button" class="nav-pill is-active" data-view="home">Panoramica</button>
+          <button type="button" class="nav-pill" data-view="budget">Budget</button>
           <button type="button" class="nav-pill" data-view="months">Mesi</button>
           <button type="button" class="nav-pill" data-view="categories">Categorie</button>
         </nav>
@@ -111,6 +112,50 @@
         </div>
 
         <div id="home-transactions-list" class="transactions-container"></div>
+      </section>
+
+      <!-- VIEW: BUDGET MENSILE IN % -->
+      <section id="view-budget" class="view" aria-labelledby="budget-heading" hidden>
+        <div class="page-head">
+          <div>
+            <h1 id="budget-heading">Budget mensile</h1>
+            <div class="budget-month-switcher">
+              <button type="button" class="budget-month-arrow" id="budget-prev-month-btn" aria-label="Mese precedente">‹</button>
+              <span id="budget-month-label" class="budget-month-label">Dicembre 2026</span>
+              <button type="button" class="budget-month-arrow" id="budget-next-month-btn" aria-label="Mese successivo">›</button>
+            </div>
+          </div>
+          <button type="button" class="primary-btn small-btn" id="btn-edit-budget-amount">Imposta budget</button>
+        </div>
+
+        <!-- Circular Donut Chart Card -->
+        <div class="card budget-chart-card">
+          <div class="budget-chart-top">
+            <div class="budget-mode-pill" id="budget-mode-pill">Budget fisso</div>
+            <button type="button" class="text-link small-link" id="budget-reset-selection-btn" hidden>Mostra totale</button>
+          </div>
+
+          <div class="budget-donut-wrap">
+            <svg id="budget-donut-svg" class="budget-donut-svg" viewBox="0 0 220 220" role="img" aria-label="Grafico circolare del budget mensile"></svg>
+            <button type="button" class="budget-donut-center" id="budget-donut-center" aria-label="Riepilogo al centro del grafico">
+              <span class="donut-center-label" id="donut-center-label">Rimane del budget</span>
+              <strong class="donut-center-pct" id="donut-center-pct">100%</strong>
+              <span class="donut-center-amount" id="donut-center-amount">€ 0,00</span>
+              <small class="donut-center-sub" id="donut-center-sub">su € 0,00</small>
+            </button>
+          </div>
+
+          <div class="budget-stats-pills" id="budget-stats-pills"></div>
+          <div class="budget-alloc-warning" id="budget-alloc-warning" hidden></div>
+        </div>
+
+        <!-- Buckets List -->
+        <div class="section-header">
+          <h2>Suddivisione in %</h2>
+          <button type="button" class="text-link" id="btn-new-bucket">+ Aggiungi voce</button>
+        </div>
+
+        <div id="budget-buckets-list" class="budget-buckets-list"></div>
       </section>
 
       <!-- VIEW 2: MESI (Monthly Archive & Switcher) -->
@@ -278,6 +323,13 @@
         </svg>
         <span>Panoramica</span>
       </button>
+      <button type="button" class="tab-item" data-view="budget">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path>
+          <path d="M22 12A10 10 0 0 0 12 2v10z"></path>
+        </svg>
+        <span>Budget</span>
+      </button>
       <button type="button" class="tab-item" data-view="months">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2"></rect>
@@ -332,6 +384,12 @@
             <button type="button" class="text-link small-link" id="tx-quick-new-cat">+ Personalizza</button>
           </div>
           <div id="tx-category-grid" class="category-picker-grid"></div>
+        </div>
+
+        <!-- Budget Bucket Override (only for expense) -->
+        <div class="field-group" id="tx-bucket-group">
+          <label for="tx-bucket-select">Voce budget</label>
+          <select id="tx-bucket-select" class="text-input"></select>
         </div>
 
         <!-- Note & Date -->
@@ -451,6 +509,107 @@
           <button type="button" class="danger-btn grow-btn" id="confirm-ok-btn">Conferma</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BUDGET AMOUNT & MODE -->
+  <div class="modal-backdrop" id="budget-config-backdrop" hidden>
+    <div class="modal-sheet modal-compact" role="dialog" aria-modal="true" aria-labelledby="budget-config-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="budget-config-title">Imposta budget mensile</h2>
+        <button type="button" class="close-btn" id="budget-config-close" aria-label="Chiudi">✕</button>
+      </div>
+      <form id="budget-config-form" class="modal-body" novalidate>
+        <div class="segmented-control full-width" role="tablist" aria-label="Modalità budget">
+          <button type="button" class="seg-btn is-active" data-budget-mode="fixed">Importo fisso</button>
+          <button type="button" class="seg-btn" data-budget-mode="income">Da entrate mese</button>
+        </div>
+
+        <div id="budget-fixed-wrap" class="field-group">
+          <label for="budget-amount-input">Budget mensile</label>
+          <div class="amount-box">
+            <span class="currency-prefix">€</span>
+            <input type="text" inputmode="decimal" id="budget-amount-input" class="amount-input" placeholder="1800,00" />
+          </div>
+        </div>
+
+        <div id="budget-income-info" class="budget-info-box" hidden>
+          <strong id="budget-income-preview">€ 0,00</strong>
+          <small>Calcolato in automatico dalla somma delle entrate registrate nel mese selezionato.</small>
+        </div>
+
+        <div class="field-group">
+          <label>Preset rapidi suddivisione %</label>
+          <div class="preset-row">
+            <button type="button" class="secondary-btn small-btn" id="preset-60-30-10">60% / 30% / 10%</button>
+            <button type="button" class="secondary-btn small-btn" id="preset-50-30-20">50% / 30% / 20%</button>
+          </div>
+        </div>
+
+        <p class="form-error" id="budget-config-error" hidden></p>
+
+        <div class="modal-footer">
+          <button type="submit" class="primary-btn grow-btn">Salva budget</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT BUDGET BUCKET -->
+  <div class="modal-backdrop" id="budget-bucket-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="bucket-modal-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="bucket-modal-title">Modifica voce budget</h2>
+        <button type="button" class="close-btn" id="bucket-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <form id="bucket-form" class="modal-body" novalidate>
+        <div class="two-col-fields">
+          <div class="field-group">
+            <label for="bucket-name-input">Nome voce</label>
+            <input type="text" id="bucket-name-input" class="text-input" placeholder="Es. Risparmi, Spese, Svago..." maxlength="28" required />
+          </div>
+          <div class="field-group">
+            <label for="bucket-percent-input">Percentuale (%)</label>
+            <div class="percent-input-wrap">
+              <input type="number" id="bucket-percent-input" class="text-input" min="1" max="100" step="1" required />
+              <span class="percent-suffix">%</span>
+            </div>
+          </div>
+        </div>
+
+        <input type="range" id="bucket-percent-slider" class="range-slider" min="1" max="100" step="1" aria-label="Percentuale budget" />
+
+        <div class="field-group">
+          <label for="bucket-emoji-input">Icona e Colore</label>
+          <div class="emoji-row">
+            <input type="text" id="bucket-emoji-input" class="emoji-preview-input" maxlength="4" value="🎯" aria-label="Emoji voce budget" />
+            <div id="bucket-emoji-grid" class="emoji-grid"></div>
+          </div>
+          <div id="bucket-color-grid" class="color-grid"></div>
+        </div>
+
+        <label class="switch-row" for="bucket-protected-toggle">
+          <div class="switch-info">
+            <strong>Quota protetta (non spendibile)</strong>
+            <small>Esclude questa % dal budget spendibile, utile per bloccare i risparmi.</small>
+          </div>
+          <input type="checkbox" id="bucket-protected-toggle" class="ios-switch" />
+        </label>
+
+        <div class="field-group">
+          <label>Categorie spese collegate</label>
+          <div id="bucket-categories-grid" class="bucket-cat-chips"></div>
+        </div>
+
+        <p class="form-error" id="bucket-error" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="danger-outline-btn" id="bucket-delete-btn" hidden>Elimina</button>
+          <button type="submit" class="primary-btn grow-btn">Salva voce</button>
+        </div>
+      </form>
     </div>
   </div>
 

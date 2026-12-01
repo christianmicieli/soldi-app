@@ -4,7 +4,8 @@
   const STORAGE_KEYS = {
     transactions: 'soldi_transactions_v1',
     categories: 'soldi_categories_v1',
-    settings: 'soldi_settings_v1'
+    settings: 'soldi_settings_v1',
+    budget: 'soldi_budget_v1'
   };
 
   const DEFAULT_CATEGORIES = [
@@ -17,6 +18,7 @@
     { id: 'exp_salute', name: 'Salute', icon: '💊', color: '#ef4444', type: 'expense' },
     { id: 'exp_svago', name: 'Tempo libero', icon: '🎬', color: '#8b5cf6', type: 'expense' },
     { id: 'exp_abbonamenti', name: 'Abbonamenti', icon: '📱', color: '#06b6d4', type: 'expense' },
+    { id: 'exp_risparmi', name: 'Risparmi', icon: '🏦', color: '#10b981', type: 'expense' },
     { id: 'exp_altro', name: 'Altro', icon: '📦', color: '#6b7280', type: 'expense' },
     // Income categories
     { id: 'inc_stipendio', name: 'Stipendio', icon: '💼', color: '#10b981', type: 'income' },
@@ -25,6 +27,40 @@
     { id: 'inc_investimenti', name: 'Investimenti', icon: '📈', color: '#8b5cf6', type: 'income' },
     { id: 'inc_altro', name: 'Altro', icon: '💰', color: '#6b7280', type: 'income' }
   ];
+
+  const DEFAULT_BUDGET = {
+    mode: 'fixed', // 'fixed' | 'income'
+    monthlyAmountCents: 180000,
+    buckets: [
+      {
+        id: 'b_spese',
+        name: 'Spese',
+        icon: '🏠',
+        color: '#3b82f6',
+        percent: 60,
+        protected: false,
+        categoryIds: ['exp_spesa', 'exp_casa', 'exp_trasporti', 'exp_salute', 'exp_abbonamenti', 'exp_altro']
+      },
+      {
+        id: 'b_risparmi',
+        name: 'Risparmi',
+        icon: '🏦',
+        color: '#10b981',
+        percent: 30,
+        protected: false,
+        categoryIds: ['exp_risparmi']
+      },
+      {
+        id: 'b_svago',
+        name: 'Svago',
+        icon: '🍕',
+        color: '#f59e0b',
+        percent: 10,
+        protected: false,
+        categoryIds: ['exp_cibo', 'exp_shopping', 'exp_svago']
+      }
+    ]
+  };
 
   const EMOJI_PRESETS = [
     '🛒', '🏠', '🍕', '☕', '🚗', '⛽', '🛍️', '💊',
@@ -165,12 +201,18 @@
   // ---- Application State ----
   const nowYM = currentYearMonth();
   const state = {
-    view: 'home', // 'home' | 'months' | 'categories'
+    view: 'home', // 'home' | 'budget' | 'months' | 'categories'
     transactions: [],
     categories: [],
+    budget: structuredClone(DEFAULT_BUDGET),
     settings: {
       initialBalanceCents: 0,
       theme: 'system'
+    },
+    budgetView: {
+      year: nowYM.year,
+      month: nowYM.month,
+      selectedBucketId: null
     },
     monthsView: {
       year: nowYM.year,
@@ -183,6 +225,7 @@
       editingId: null,
       type: 'expense',
       selectedCategoryId: null,
+      budgetBucketId: '',
       openedFromCatCreate: false
     },
     catModal: {
@@ -191,15 +234,45 @@
       color: COLOR_PRESETS[0],
       returnToTxModal: false
     },
+    budgetConfigModal: {
+      mode: 'fixed'
+    },
+    bucketModal: {
+      editingId: null,
+      color: COLOR_PRESETS[0],
+      categoryIds: []
+    },
     monthPickerYear: nowYM.year
   };
 
   // ---- Storage ----
+  function normalizeBudget(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.buckets) || raw.buckets.length === 0) {
+      return structuredClone(DEFAULT_BUDGET);
+    }
+    return {
+      mode: raw.mode === 'income' ? 'income' : 'fixed',
+      monthlyAmountCents: Number.isFinite(raw.monthlyAmountCents) && raw.monthlyAmountCents >= 0
+        ? raw.monthlyAmountCents
+        : 180000,
+      buckets: raw.buckets.map((b) => ({
+        id: b.id || uid('b'),
+        name: String(b.name || 'Voce'),
+        icon: String(b.icon || '🎯'),
+        color: String(b.color || COLOR_PRESETS[0]),
+        percent: Math.max(1, Math.min(100, Math.round(Number(b.percent) || 10))),
+        protected: Boolean(b.protected),
+        categoryIds: Array.isArray(b.categoryIds) ? [...new Set(b.categoryIds)] : []
+      }))
+    };
+  }
+
   function loadState() {
     try {
       const rawTx = localStorage.getItem(STORAGE_KEYS.transactions);
       const rawCat = localStorage.getItem(STORAGE_KEYS.categories);
       const rawSet = localStorage.getItem(STORAGE_KEYS.settings);
+      const rawBudget = localStorage.getItem(STORAGE_KEYS.budget);
 
       state.transactions = rawTx ? JSON.parse(rawTx) : [];
       if (!Array.isArray(state.transactions)) state.transactions = [];
@@ -216,10 +289,13 @@
           theme: ['system', 'light', 'dark'].includes(parsed.theme) ? parsed.theme : 'system'
         };
       }
+
+      state.budget = rawBudget ? normalizeBudget(JSON.parse(rawBudget)) : structuredClone(DEFAULT_BUDGET);
     } catch {
       state.transactions = [];
       state.categories = structuredClone(DEFAULT_CATEGORIES);
       state.settings = { initialBalanceCents: 0, theme: 'system' };
+      state.budget = structuredClone(DEFAULT_BUDGET);
     }
   }
 
@@ -233,6 +309,10 @@
 
   function saveSettings() {
     localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings));
+  }
+
+  function saveBudget() {
+    localStorage.setItem(STORAGE_KEYS.budget, JSON.stringify(state.budget));
   }
 
   // ---- Theme ----
@@ -656,13 +736,405 @@
       formatCents(state.settings.initialBalanceCents || 0);
   }
 
+  // ---- Budget Helpers & Rendering ----
+  function getDefaultBucketForCategory(categoryId) {
+    if (!categoryId) return null;
+    return state.budget.buckets.find(
+      (b) => Array.isArray(b.categoryIds) && b.categoryIds.includes(categoryId)
+    ) || null;
+  }
+
+  function resolveTxBucket(tx) {
+    if (!tx || tx.type !== 'expense') return null;
+    if (tx.budgetBucketId) {
+      const explicit = state.budget.buckets.find((b) => b.id === tx.budgetBucketId);
+      if (explicit) return explicit;
+    }
+    return getDefaultBucketForCategory(tx.categoryId);
+  }
+
+  function getMonthlyBudgetCents(year, month0to11) {
+    if (state.budget.mode === 'income') {
+      const monthTx = getTransactionsForMonth(year, month0to11);
+      return computeMonthTotals(monthTx).incomeCents;
+    }
+    return state.budget.monthlyAmountCents || 0;
+  }
+
+  function renderBudgetDonut(bucketStats, totalBudgetCents, selectedId) {
+    const svg = document.getElementById('budget-donut-svg');
+    svg.innerHTML = '';
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const cx = 110;
+    const cy = 110;
+    const r = 84;
+    const circ = 2 * Math.PI * r;
+    const totalAllocPct = bucketStats.reduce((sum, s) => sum + s.bucket.percent, 0);
+    const basePct = Math.max(100, totalAllocPct);
+
+    const makeCircle = ({ stroke, opacity = 1, dashLen, rotDeg, width = 22, className = '' }) => {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', String(cy));
+      c.setAttribute('r', String(r));
+      c.setAttribute('fill', 'none');
+      c.setAttribute('stroke', stroke);
+      c.setAttribute('stroke-width', String(width));
+      c.setAttribute('stroke-linecap', 'butt');
+      c.setAttribute('stroke-dasharray', `${Math.max(0, dashLen)} ${circ}`);
+      c.setAttribute('transform', `rotate(${rotDeg} ${cx} ${cy})`);
+      if (opacity !== 1) c.setAttribute('stroke-opacity', String(opacity));
+      if (className) c.setAttribute('class', className);
+      return c;
+    };
+
+    if (bucketStats.length === 0 || totalAllocPct <= 0) {
+      svg.appendChild(makeCircle({ stroke: 'var(--surface-2)', dashLen: circ, rotDeg: -90 }));
+      return;
+    }
+
+    // Optional unallocated remainder track when total % < 100
+    if (totalAllocPct < 100) {
+      const unallocDeg = ((100 - totalAllocPct) / 100) * 360;
+      const startUnalloc = -90 + (totalAllocPct / 100) * 360;
+      const gap = unallocDeg > 6 ? 3.5 : 0;
+      const arcLen = ((unallocDeg - gap) / 360) * circ;
+      svg.appendChild(
+        makeCircle({
+          stroke: 'var(--border-strong)',
+          opacity: 0.35,
+          dashLen: arcLen,
+          rotDeg: startUnalloc + gap / 2
+        })
+      );
+    }
+
+    let cursorDeg = -90;
+    const segmentCount = bucketStats.length + (totalAllocPct < 100 ? 1 : 0);
+
+    for (const stat of bucketStats) {
+      const { bucket, allocatedCents, remainingCents } = stat;
+      const spanDeg = (bucket.percent / basePct) * 360;
+      const gapDeg = segmentCount > 1 && spanDeg > 6 ? 3.5 : 0;
+      const drawDeg = Math.max(1, spanDeg - gapDeg);
+      const startRot = cursorDeg + gapDeg / 2;
+      const fullArcLen = (drawDeg / 360) * circ;
+      const isSelected = selectedId === bucket.id;
+      const isDimmed = Boolean(selectedId && !isSelected);
+
+      // Allocated slice track (faded)
+      const trackCircle = makeCircle({
+        stroke: bucket.color,
+        opacity: isDimmed ? 0.12 : 0.22,
+        dashLen: fullArcLen,
+        rotDeg: startRot,
+        width: isSelected ? 25 : 22,
+        className: 'donut-arc'
+      });
+
+      // Remaining % inside this slice (vibrant)
+      let remRatio = 1;
+      if (totalBudgetCents <= 0) {
+        remRatio = 1;
+      } else if (allocatedCents > 0) {
+        remRatio = Math.max(0, Math.min(1, remainingCents / allocatedCents));
+      } else {
+        remRatio = remainingCents < 0 ? 0 : 1;
+      }
+
+      const remArcLen = fullArcLen * remRatio;
+      const remStroke = remainingCents < 0 ? '#ef4444' : bucket.color;
+      const remCircle = makeCircle({
+        stroke: remStroke,
+        opacity: isDimmed ? 0.32 : 1,
+        dashLen: remRatio > 0 ? remArcLen : 0,
+        rotDeg: startRot,
+        width: isSelected ? 25 : 22,
+        className: 'donut-arc'
+      });
+
+      const onToggle = () => {
+        state.budgetView.selectedBucketId = isSelected ? null : bucket.id;
+        renderBudget();
+      };
+      trackCircle.addEventListener('click', onToggle);
+      remCircle.addEventListener('click', onToggle);
+
+      svg.append(trackCircle, remCircle);
+      cursorDeg += spanDeg;
+    }
+  }
+
+  function renderBudget() {
+    const { year, month, selectedBucketId } = state.budgetView;
+    document.getElementById('budget-month-label').textContent = `${MONTH_NAMES[month]} ${year}`;
+    document.getElementById('budget-mode-pill').textContent =
+      state.budget.mode === 'income' ? 'Da entrate mese' : 'Budget fisso';
+
+    const totalBudgetCents = getMonthlyBudgetCents(year, month);
+    const monthExpenses = getTransactionsForMonth(year, month).filter((t) => t.type === 'expense');
+
+    const spentByBucket = new Map();
+    let unmappedSpentCents = 0;
+    for (const tx of monthExpenses) {
+      const b = resolveTxBucket(tx);
+      if (b) {
+        spentByBucket.set(b.id, (spentByBucket.get(b.id) || 0) + tx.amountCents);
+      } else {
+        unmappedSpentCents += tx.amountCents;
+      }
+    }
+
+    const bucketStats = state.budget.buckets.map((bucket) => {
+      const allocatedCents = Math.round(totalBudgetCents * (bucket.percent / 100));
+      const spentCents = spentByBucket.get(bucket.id) || 0;
+      const remainingCents = allocatedCents - spentCents;
+      const remainingPct = allocatedCents > 0
+        ? Math.round((remainingCents / allocatedCents) * 100)
+        : (spentCents > 0 ? 0 : 100);
+      return { bucket, allocatedCents, spentCents, remainingCents, remainingPct };
+    });
+
+    if (selectedBucketId && !bucketStats.some((s) => s.bucket.id === selectedBucketId)) {
+      state.budgetView.selectedBucketId = null;
+    }
+
+    const activeSelection = bucketStats.find((s) => s.bucket.id === state.budgetView.selectedBucketId) || null;
+    document.getElementById('budget-reset-selection-btn').hidden = !activeSelection;
+
+    renderBudgetDonut(bucketStats, totalBudgetCents, state.budgetView.selectedBucketId);
+
+    // Center donut summary
+    const centerLabel = document.getElementById('donut-center-label');
+    const centerPct = document.getElementById('donut-center-pct');
+    const centerAmount = document.getElementById('donut-center-amount');
+    const centerSub = document.getElementById('donut-center-sub');
+
+    const spendableStats = bucketStats.filter((s) => !s.bucket.protected);
+    const protectedStats = bucketStats.filter((s) => s.bucket.protected);
+    const spendableAllocCents = spendableStats.reduce((sum, s) => sum + s.allocatedCents, 0);
+    const spendableSpentCents = spendableStats.reduce((sum, s) => sum + s.spentCents, 0) + unmappedSpentCents;
+    const spendableRemCents = spendableAllocCents - spendableSpentCents;
+    const protectedAllocCents = protectedStats.reduce((sum, s) => sum + s.allocatedCents, 0);
+    const totalSpentCents = monthExpenses.reduce((sum, t) => sum + t.amountCents, 0);
+    const totalRemCents = totalBudgetCents - totalSpentCents;
+
+    centerPct.classList.remove('is-over');
+
+    if (activeSelection) {
+      centerLabel.textContent = `${activeSelection.bucket.icon} ${activeSelection.bucket.name} (${activeSelection.bucket.percent}%)`;
+      centerPct.textContent = `${activeSelection.remainingPct}%`;
+      if (activeSelection.remainingCents < 0) centerPct.classList.add('is-over');
+      centerAmount.textContent = activeSelection.remainingCents >= 0
+        ? `${formatCents(activeSelection.remainingCents)} rimasti`
+        : `Sforato di ${formatCents(Math.abs(activeSelection.remainingCents))}`;
+      centerSub.textContent = `su ${formatCents(activeSelection.allocatedCents)}`;
+    } else if (totalBudgetCents <= 0) {
+      centerLabel.textContent = state.budget.mode === 'income' ? 'Nessuna entrata' : 'Imposta budget';
+      centerPct.textContent = '0%';
+      centerAmount.textContent = formatCents(0);
+      centerSub.textContent = state.budget.mode === 'income'
+        ? 'Aggiungi un’entrata nel mese'
+        : 'Tocca "Imposta budget"';
+    } else if (protectedStats.length > 0 && spendableAllocCents > 0) {
+      const remPct = Math.round((spendableRemCents / spendableAllocCents) * 100);
+      centerLabel.textContent = 'Rimane spendibile';
+      centerPct.textContent = `${remPct}%`;
+      if (spendableRemCents < 0) centerPct.classList.add('is-over');
+      centerAmount.textContent = formatCents(spendableRemCents);
+      centerSub.textContent = `su ${formatCents(spendableAllocCents)} spendibili`;
+    } else {
+      const remPct = Math.round((totalRemCents / totalBudgetCents) * 100);
+      centerLabel.textContent = 'Rimane del budget';
+      centerPct.textContent = `${remPct}%`;
+      if (totalRemCents < 0) centerPct.classList.add('is-over');
+      centerAmount.textContent = formatCents(totalRemCents);
+      centerSub.textContent = `su ${formatCents(totalBudgetCents)}`;
+    }
+
+    // Bottom pills under donut
+    const pillsWrap = document.getElementById('budget-stats-pills');
+    pillsWrap.innerHTML = '';
+
+    const addPill = (text) => {
+      const span = document.createElement('span');
+      span.className = 'budget-stat-pill';
+      span.textContent = text;
+      pillsWrap.appendChild(span);
+    };
+
+    addPill(`Budget: ${formatCents(totalBudgetCents)}`);
+    addPill(`Speso: ${formatCents(totalSpentCents)}`);
+    if (protectedStats.length > 0) {
+      addPill(`🔒 Protetto: ${formatCents(protectedAllocCents)}`);
+    }
+    if (unmappedSpentCents > 0) {
+      addPill(`Altre spese: ${formatCents(unmappedSpentCents)}`);
+    }
+
+    // Allocation sum warning (if != 100%)
+    const totalAllocPct = state.budget.buckets.reduce((sum, b) => sum + b.percent, 0);
+    const warnEl = document.getElementById('budget-alloc-warning');
+    if (totalAllocPct !== 100) {
+      warnEl.hidden = false;
+      warnEl.textContent = totalAllocPct < 100
+        ? `Somma attuale: ${totalAllocPct}% — manca ${100 - totalAllocPct}% per arrivare al 100%.`
+        : `Somma attuale: ${totalAllocPct}% — supera il 100% di ${totalAllocPct - 100}%.`;
+    } else {
+      warnEl.hidden = true;
+    }
+
+    // Bucket cards
+    const listEl = document.getElementById('budget-buckets-list');
+    listEl.innerHTML = '';
+
+    for (const stat of bucketStats) {
+      const { bucket, allocatedCents, spentCents, remainingCents, remainingPct } = stat;
+      const card = document.createElement('div');
+      card.className = 'budget-bucket-card';
+      if (state.budgetView.selectedBucketId === bucket.id) card.classList.add('is-selected');
+
+      const top = document.createElement('div');
+      top.className = 'bucket-card-top';
+
+      const selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'bucket-select-btn';
+      selectBtn.addEventListener('click', () => {
+        state.budgetView.selectedBucketId =
+          state.budgetView.selectedBucketId === bucket.id ? null : bucket.id;
+        renderBudget();
+      });
+
+      const badge = document.createElement('span');
+      badge.className = 'bucket-badge';
+      badge.style.background = hexToSoftBg(bucket.color);
+      badge.textContent = bucket.icon;
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'bucket-title-wrap';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'bucket-name-row';
+      const strong = document.createElement('strong');
+      strong.textContent = bucket.name;
+      const pctBadge = document.createElement('span');
+      pctBadge.className = 'bucket-pct-badge';
+      pctBadge.textContent = `${bucket.percent}%`;
+      nameRow.append(strong, pctBadge);
+
+      if (bucket.protected) {
+        const protTag = document.createElement('span');
+        protTag.className = 'bucket-protected-tag';
+        protTag.textContent = '🔒 Non spendibile';
+        nameRow.appendChild(protTag);
+      }
+
+      const subAmounts = document.createElement('div');
+      subAmounts.className = 'bucket-sub-amounts';
+      subAmounts.textContent = `Speso ${formatCents(spentCents)} su ${formatCents(allocatedCents)}`;
+
+      titleWrap.append(nameRow, subAmounts);
+
+      const metrics = document.createElement('div');
+      metrics.className = 'bucket-metrics';
+      const remPctEl = document.createElement('span');
+      remPctEl.className = `bucket-rem-pct ${remainingCents < 0 ? 'is-over' : ''}`;
+      remPctEl.textContent = `${remainingPct}%`;
+      const remLbl = document.createElement('span');
+      remLbl.className = 'bucket-rem-label';
+      remLbl.textContent = remainingCents >= 0
+        ? `${formatCents(remainingCents)} rim.`
+        : `-${formatCents(Math.abs(remainingCents))}`;
+      metrics.append(remPctEl, remLbl);
+
+      selectBtn.append(badge, titleWrap, metrics);
+      top.appendChild(selectBtn);
+
+      const track = document.createElement('div');
+      track.className = 'bucket-progress-track';
+      const fill = document.createElement('div');
+      fill.className = 'bucket-progress-fill';
+      const fillPct = allocatedCents > 0
+        ? Math.max(0, Math.min(100, (remainingCents / allocatedCents) * 100))
+        : (spentCents > 0 ? 0 : 100);
+      fill.style.width = `${fillPct}%`;
+      fill.style.background = remainingCents < 0 ? '#ef4444' : bucket.color;
+      track.appendChild(fill);
+
+      const footer = document.createElement('div');
+      footer.className = 'bucket-card-footer';
+
+      const catsRow = document.createElement('div');
+      catsRow.className = 'bucket-cats-row';
+      const linkedCats = bucket.categoryIds
+        .map((cid) => getCategoryById(cid))
+        .filter(Boolean);
+      if (linkedCats.length === 0) {
+        const tag = document.createElement('span');
+        tag.className = 'bucket-cat-tag';
+        tag.textContent = 'Nessuna categoria collegata';
+        catsRow.appendChild(tag);
+      } else {
+        for (const cat of linkedCats) {
+          const tag = document.createElement('span');
+          tag.className = 'bucket-cat-tag';
+          tag.textContent = `${cat.icon} ${cat.name}`;
+          catsRow.appendChild(tag);
+        }
+      }
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'secondary-btn small-btn';
+      editBtn.textContent = 'Modifica';
+      editBtn.addEventListener('click', () => openBucketModal({ editingBucket: bucket }));
+
+      footer.append(catsRow, editBtn);
+      card.append(top, track, footer);
+      listEl.appendChild(card);
+    }
+  }
+
   function render() {
     if (state.view === 'home') renderHome();
+    else if (state.view === 'budget') renderBudget();
     else if (state.view === 'months') renderMonths();
     else if (state.view === 'categories') renderCategories();
   }
 
   // ---- Transaction Modal ----
+  function renderTxBucketSelect() {
+    const group = document.getElementById('tx-bucket-group');
+    const select = document.getElementById('tx-bucket-select');
+    if (state.txModal.type !== 'expense' || state.budget.buckets.length === 0) {
+      group.hidden = true;
+      return;
+    }
+
+    group.hidden = false;
+    select.innerHTML = '';
+
+    const defaultBucket = getDefaultBucketForCategory(state.txModal.selectedCategoryId);
+    const autoOpt = document.createElement('option');
+    autoOpt.value = '';
+    autoOpt.textContent = defaultBucket
+      ? `Automatico (${defaultBucket.icon} ${defaultBucket.name})`
+      : 'Automatico (nessuna voce)';
+    select.appendChild(autoOpt);
+
+    for (const b of state.budget.buckets) {
+      const opt = document.createElement('option');
+      opt.value = b.id;
+      opt.textContent = `${b.icon} ${b.name} (${b.percent}%)`;
+      select.appendChild(opt);
+    }
+
+    const validExplicit = state.budget.buckets.some((b) => b.id === state.txModal.budgetBucketId);
+    select.value = validExplicit ? state.txModal.budgetBucketId : '';
+  }
+
   function renderTxCategoryGrid() {
     const grid = document.getElementById('tx-category-grid');
     grid.innerHTML = '';
@@ -706,6 +1178,8 @@
       });
     });
     grid.appendChild(addChip);
+
+    renderTxBucketSelect();
   }
 
   function setTxModalType(type) {
@@ -732,6 +1206,7 @@
     if (editingTx) {
       state.txModal.editingId = editingTx.id;
       state.txModal.selectedCategoryId = editingTx.categoryId;
+      state.txModal.budgetBucketId = editingTx.budgetBucketId || '';
       document.getElementById('tx-modal-title').textContent = 'Modifica movimento';
       amountInput.value = (editingTx.amountCents / 100).toFixed(2).replace('.', ',');
       noteInput.value = editingTx.note || '';
@@ -741,6 +1216,7 @@
     } else {
       state.txModal.editingId = null;
       state.txModal.selectedCategoryId = null;
+      state.txModal.budgetBucketId = '';
       amountInput.value = '';
       noteInput.value = '';
       dateInput.value = defaultDate || todayLocalISO();
@@ -774,6 +1250,9 @@
     const dateVal = document.getElementById('tx-date').value || todayLocalISO();
     const noteVal = document.getElementById('tx-note').value.trim();
     const cat = getCategoryById(state.txModal.selectedCategoryId);
+    const bucketOverride = state.txModal.type === 'expense'
+      ? (document.getElementById('tx-bucket-select').value || null)
+      : null;
 
     if (state.txModal.editingId) {
       const idx = state.transactions.findIndex((t) => t.id === state.txModal.editingId);
@@ -784,6 +1263,7 @@
           amountCents,
           categoryId: cat ? cat.id : null,
           categoryFallbackName: cat ? cat.name : 'Altro',
+          budgetBucketId: bucketOverride,
           note: noteVal,
           date: dateVal
         };
@@ -796,6 +1276,7 @@
         amountCents,
         categoryId: cat ? cat.id : null,
         categoryFallbackName: cat ? cat.name : 'Altro',
+        budgetBucketId: bucketOverride,
         note: noteVal,
         date: dateVal,
         createdAt: Date.now()
@@ -825,38 +1306,18 @@
 
   // ---- Category Modal ----
   function renderCatEmojiAndColorPickers() {
-    const emojiGrid = document.getElementById('cat-emoji-grid');
     const emojiInput = document.getElementById('cat-emoji-custom');
-    emojiGrid.innerHTML = '';
-
-    for (const em of EMOJI_PRESETS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'emoji-opt';
-      if (emojiInput.value === em) btn.classList.add('is-selected');
-      btn.textContent = em;
-      btn.addEventListener('click', () => {
-        emojiInput.value = em;
-        renderCatEmojiAndColorPickers();
-      });
-      emojiGrid.appendChild(btn);
-    }
-
-    const colorGrid = document.getElementById('cat-color-grid');
-    colorGrid.innerHTML = '';
-    for (const col of COLOR_PRESETS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'color-opt';
-      btn.style.background = col;
-      if (state.catModal.color === col) btn.classList.add('is-selected');
-      btn.setAttribute('aria-label', `Colore ${col}`);
-      btn.addEventListener('click', () => {
+    renderEmojiAndColorGrid(
+      'cat-emoji-grid',
+      emojiInput,
+      'cat-color-grid',
+      state.catModal.color,
+      (col) => {
         state.catModal.color = col;
         renderCatEmojiAndColorPickers();
-      });
-      colorGrid.appendChild(btn);
-    }
+      },
+      () => renderCatEmojiAndColorPickers()
+    );
   }
 
   function setCatModalType(type) {
@@ -978,8 +1439,14 @@
           }
         }
         state.categories = state.categories.filter((c) => c.id !== id);
+        for (const b of state.budget.buckets) {
+          if (Array.isArray(b.categoryIds)) {
+            b.categoryIds = b.categoryIds.filter((cid) => cid !== id);
+          }
+        }
         saveTransactions();
         saveCategories();
+        saveBudget();
         closeCatModal();
         render();
         showToast('Categoria eliminata');
@@ -1062,14 +1529,276 @@
     showToast('Saldo iniziale salvato');
   }
 
+  // ---- Budget Config & Bucket Modals ----
+  function renderEmojiAndColorGrid(emojiGridId, emojiInput, colorGridId, selectedColor, onColorSelect, onEmojiSelect) {
+    const emojiGrid = document.getElementById(emojiGridId);
+    emojiGrid.innerHTML = '';
+    for (const em of EMOJI_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'emoji-opt';
+      if (emojiInput.value === em) btn.classList.add('is-selected');
+      btn.textContent = em;
+      btn.addEventListener('click', () => {
+        emojiInput.value = em;
+        onEmojiSelect();
+      });
+      emojiGrid.appendChild(btn);
+    }
+
+    const colorGrid = document.getElementById(colorGridId);
+    colorGrid.innerHTML = '';
+    for (const col of COLOR_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'color-opt';
+      btn.style.background = col;
+      if (selectedColor === col) btn.classList.add('is-selected');
+      btn.setAttribute('aria-label', `Colore ${col}`);
+      btn.addEventListener('click', () => onColorSelect(col));
+      colorGrid.appendChild(btn);
+    }
+  }
+
+  function setBudgetConfigMode(mode) {
+    state.budgetConfigModal.mode = mode;
+    document.querySelectorAll('[data-budget-mode]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.budgetMode === mode);
+    });
+    document.getElementById('budget-fixed-wrap').hidden = mode !== 'fixed';
+    document.getElementById('budget-income-info').hidden = mode !== 'income';
+
+    if (mode === 'income') {
+      const monthTx = getTransactionsForMonth(state.budgetView.year, state.budgetView.month);
+      const incomeCents = computeMonthTotals(monthTx).incomeCents;
+      document.getElementById('budget-income-preview').textContent = formatCents(incomeCents);
+    }
+  }
+
+  function openBudgetConfigModal() {
+    document.getElementById('budget-config-error').hidden = true;
+    const amountInput = document.getElementById('budget-amount-input');
+    amountInput.value = ((state.budget.monthlyAmountCents || 0) / 100).toFixed(2).replace('.', ',');
+    setBudgetConfigMode(state.budget.mode || 'fixed');
+    document.getElementById('budget-config-backdrop').hidden = false;
+    if (state.budget.mode === 'fixed') {
+      setTimeout(() => {
+        amountInput.focus();
+        amountInput.select();
+      }, 60);
+    }
+  }
+
+  function handleBudgetConfigSubmit(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('budget-config-error');
+    const mode = state.budgetConfigModal.mode;
+
+    if (mode === 'fixed') {
+      const cents = parseEuroToCents(document.getElementById('budget-amount-input').value);
+      if (!cents || cents <= 0) {
+        errEl.textContent = 'Inserisci un budget mensile valido maggiore di 0.';
+        errEl.hidden = false;
+        document.getElementById('budget-amount-input').focus();
+        return;
+      }
+      state.budget.monthlyAmountCents = cents;
+    }
+
+    state.budget.mode = mode;
+    saveBudget();
+    document.getElementById('budget-config-backdrop').hidden = true;
+    render();
+    showToast('Budget mensile aggiornato');
+  }
+
+  function applyBudgetPreset(p1, p2, p3) {
+    const presets = [
+      { id: 'b_spese', name: 'Spese', icon: '🏠', color: '#3b82f6', percent: p1, protected: false, categoryIds: ['exp_spesa', 'exp_casa', 'exp_trasporti', 'exp_salute', 'exp_abbonamenti', 'exp_altro'] },
+      { id: 'b_risparmi', name: 'Risparmi', icon: '🏦', color: '#10b981', percent: p2, protected: false, categoryIds: ['exp_risparmi'] },
+      { id: 'b_svago', name: 'Svago', icon: '🍕', color: '#f59e0b', percent: p3, protected: false, categoryIds: ['exp_cibo', 'exp_shopping', 'exp_svago'] }
+    ];
+    if (state.budget.buckets.length === 3) {
+      state.budget.buckets[0].percent = p1;
+      state.budget.buckets[1].percent = p2;
+      state.budget.buckets[2].percent = p3;
+    } else {
+      state.budget.buckets = presets;
+    }
+    saveBudget();
+    render();
+    showToast(`Applicato preset ${p1}% / ${p2}% / ${p3}%`);
+  }
+
+  function renderBucketModalPickers() {
+    const emojiInput = document.getElementById('bucket-emoji-input');
+    renderEmojiAndColorGrid(
+      'bucket-emoji-grid',
+      emojiInput,
+      'bucket-color-grid',
+      state.bucketModal.color,
+      (col) => {
+        state.bucketModal.color = col;
+        renderBucketModalPickers();
+      },
+      () => renderBucketModalPickers()
+    );
+
+    const catGrid = document.getElementById('bucket-categories-grid');
+    catGrid.innerHTML = '';
+    const expenseCats = state.categories.filter((c) => c.type === 'expense');
+
+    for (const cat of expenseCats) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'bucket-cat-chip';
+      const isSelected = state.bucketModal.categoryIds.includes(cat.id);
+      if (isSelected) chip.classList.add('is-selected');
+      chip.textContent = `${cat.icon} ${cat.name}`;
+      chip.addEventListener('click', () => {
+        if (state.bucketModal.categoryIds.includes(cat.id)) {
+          state.bucketModal.categoryIds = state.bucketModal.categoryIds.filter((id) => id !== cat.id);
+        } else {
+          state.bucketModal.categoryIds.push(cat.id);
+        }
+        renderBucketModalPickers();
+      });
+      catGrid.appendChild(chip);
+    }
+  }
+
+  function openBucketModal({ editingBucket = null } = {}) {
+    const backdrop = document.getElementById('budget-bucket-backdrop');
+    const nameInput = document.getElementById('bucket-name-input');
+    const pctInput = document.getElementById('bucket-percent-input');
+    const pctSlider = document.getElementById('bucket-percent-slider');
+    const emojiInput = document.getElementById('bucket-emoji-input');
+    const protToggle = document.getElementById('bucket-protected-toggle');
+    const delBtn = document.getElementById('bucket-delete-btn');
+
+    document.getElementById('bucket-error').hidden = true;
+
+    if (editingBucket) {
+      state.bucketModal.editingId = editingBucket.id;
+      state.bucketModal.color = editingBucket.color || COLOR_PRESETS[0];
+      state.bucketModal.categoryIds = [...(editingBucket.categoryIds || [])];
+      document.getElementById('bucket-modal-title').textContent = 'Modifica voce budget';
+      nameInput.value = editingBucket.name;
+      pctInput.value = String(editingBucket.percent);
+      pctSlider.value = String(editingBucket.percent);
+      emojiInput.value = editingBucket.icon || '🎯';
+      protToggle.checked = Boolean(editingBucket.protected);
+      delBtn.hidden = state.budget.buckets.length <= 1;
+    } else {
+      const usedPct = state.budget.buckets.reduce((s, b) => s + b.percent, 0);
+      const suggestedPct = Math.max(5, Math.min(100, 100 - usedPct || 10));
+      state.bucketModal.editingId = null;
+      state.bucketModal.color = COLOR_PRESETS[state.budget.buckets.length % COLOR_PRESETS.length];
+      state.bucketModal.categoryIds = [];
+      document.getElementById('bucket-modal-title').textContent = 'Nuova voce budget';
+      nameInput.value = '';
+      pctInput.value = String(suggestedPct);
+      pctSlider.value = String(suggestedPct);
+      emojiInput.value = '🎯';
+      protToggle.checked = false;
+      delBtn.hidden = true;
+    }
+
+    renderBucketModalPickers();
+    backdrop.hidden = false;
+    setTimeout(() => nameInput.focus(), 60);
+  }
+
+  function handleBucketSubmit(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('bucket-error');
+    const name = document.getElementById('bucket-name-input').value.trim();
+    const percent = Math.round(Number(document.getElementById('bucket-percent-input').value));
+    const icon = document.getElementById('bucket-emoji-input').value.trim() || '🎯';
+    const isProtected = document.getElementById('bucket-protected-toggle').checked;
+
+    if (!name) {
+      errEl.textContent = 'Inserisci un nome per la voce.';
+      errEl.hidden = false;
+      document.getElementById('bucket-name-input').focus();
+      return;
+    }
+    if (!Number.isFinite(percent) || percent < 1 || percent > 100) {
+      errEl.textContent = 'Inserisci una percentuale tra 1% e 100%.';
+      errEl.hidden = false;
+      return;
+    }
+
+    const selectedCats = [...new Set(state.bucketModal.categoryIds)];
+    const targetId = state.bucketModal.editingId || uid('b');
+
+    // Keep category mapping exclusive across buckets to avoid double-counting
+    for (const b of state.budget.buckets) {
+      if (b.id !== targetId && Array.isArray(b.categoryIds)) {
+        b.categoryIds = b.categoryIds.filter((cid) => !selectedCats.includes(cid));
+      }
+    }
+
+    if (state.bucketModal.editingId) {
+      const idx = state.budget.buckets.findIndex((b) => b.id === state.bucketModal.editingId);
+      if (idx !== -1) {
+        state.budget.buckets[idx] = {
+          ...state.budget.buckets[idx],
+          name,
+          percent,
+          icon,
+          color: state.bucketModal.color,
+          protected: isProtected,
+          categoryIds: selectedCats
+        };
+      }
+      showToast('Voce budget aggiornata');
+    } else {
+      state.budget.buckets.push({
+        id: targetId,
+        name,
+        percent,
+        icon,
+        color: state.bucketModal.color,
+        protected: isProtected,
+        categoryIds: selectedCats
+      });
+      showToast('Voce budget aggiunta');
+    }
+
+    saveBudget();
+    document.getElementById('budget-bucket-backdrop').hidden = true;
+    render();
+  }
+
+  function handleBucketDelete() {
+    const id = state.bucketModal.editingId;
+    if (!id || state.budget.buckets.length <= 1) return;
+    openConfirmModal(
+      'Elimina voce budget',
+      'Vuoi eliminare questa voce dalla suddivisione del budget?',
+      () => {
+        state.budget.buckets = state.budget.buckets.filter((b) => b.id !== id);
+        if (state.budgetView.selectedBucketId === id) {
+          state.budgetView.selectedBucketId = null;
+        }
+        saveBudget();
+        document.getElementById('budget-bucket-backdrop').hidden = true;
+        render();
+        showToast('Voce budget eliminata');
+      }
+    );
+  }
+
   // ---- Export / Import / Reset ----
   function exportBackup() {
     const payload = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       transactions: state.transactions,
       categories: state.categories,
-      settings: state.settings
+      settings: state.settings,
+      budget: state.budget
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1107,9 +1836,13 @@
                   : state.settings.theme
               };
             }
+            if (parsed.budget) {
+              state.budget = normalizeBudget(parsed.budget);
+            }
             saveTransactions();
             saveCategories();
             saveSettings();
+            saveBudget();
             applyTheme();
             render();
             showToast('Backup importato');
@@ -1130,9 +1863,11 @@
         state.transactions = [];
         state.categories = structuredClone(DEFAULT_CATEGORIES);
         state.settings.initialBalanceCents = 0;
+        state.budget = structuredClone(DEFAULT_BUDGET);
         saveTransactions();
         saveCategories();
         saveSettings();
+        saveBudget();
         render();
         showToast('Dati cancellati');
       }
@@ -1250,8 +1985,64 @@
     document.getElementById('tx-quick-new-cat').addEventListener('click', () => {
       openCatModal({ defaultType: state.txModal.type, returnToTxModal: true });
     });
+    document.getElementById('tx-bucket-select').addEventListener('change', (e) => {
+      state.txModal.budgetBucketId = e.target.value;
+    });
     document.getElementById('tx-form').addEventListener('submit', handleTxSubmit);
     document.getElementById('tx-delete-btn').addEventListener('click', handleTxDelete);
+
+    // Budget View & Modals
+    document.getElementById('budget-prev-month-btn').addEventListener('click', () => {
+      const prev = addMonths(state.budgetView.year, state.budgetView.month, -1);
+      state.budgetView.year = prev.year;
+      state.budgetView.month = prev.month;
+      renderBudget();
+    });
+    document.getElementById('budget-next-month-btn').addEventListener('click', () => {
+      const next = addMonths(state.budgetView.year, state.budgetView.month, 1);
+      state.budgetView.year = next.year;
+      state.budgetView.month = next.month;
+      renderBudget();
+    });
+    document.getElementById('budget-reset-selection-btn').addEventListener('click', () => {
+      state.budgetView.selectedBucketId = null;
+      renderBudget();
+    });
+    document.getElementById('budget-donut-center').addEventListener('click', () => {
+      if (state.budgetView.selectedBucketId) {
+        state.budgetView.selectedBucketId = null;
+        renderBudget();
+      } else {
+        openBudgetConfigModal();
+      }
+    });
+    document.getElementById('btn-edit-budget-amount').addEventListener('click', openBudgetConfigModal);
+    document.getElementById('budget-config-close').addEventListener('click', () => {
+      document.getElementById('budget-config-backdrop').hidden = true;
+    });
+    document.querySelectorAll('[data-budget-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setBudgetConfigMode(btn.dataset.budgetMode));
+    });
+    document.getElementById('budget-config-form').addEventListener('submit', handleBudgetConfigSubmit);
+    document.getElementById('preset-60-30-10').addEventListener('click', () => applyBudgetPreset(60, 30, 10));
+    document.getElementById('preset-50-30-20').addEventListener('click', () => applyBudgetPreset(50, 30, 20));
+
+    document.getElementById('btn-new-bucket').addEventListener('click', () => openBucketModal());
+    document.getElementById('bucket-modal-close').addEventListener('click', () => {
+      document.getElementById('budget-bucket-backdrop').hidden = true;
+    });
+    const pctInput = document.getElementById('bucket-percent-input');
+    const pctSlider = document.getElementById('bucket-percent-slider');
+    pctInput.addEventListener('input', () => {
+      const v = Math.max(1, Math.min(100, Math.round(Number(pctInput.value) || 1)));
+      pctSlider.value = String(v);
+    });
+    pctSlider.addEventListener('input', () => {
+      pctInput.value = pctSlider.value;
+    });
+    document.getElementById('bucket-emoji-input').addEventListener('input', renderBucketModalPickers);
+    document.getElementById('bucket-form').addEventListener('submit', handleBucketSubmit);
+    document.getElementById('bucket-delete-btn').addEventListener('click', handleBucketDelete);
 
     // Category Modal
     document.getElementById('cat-modal-close').addEventListener('click', closeCatModal);
