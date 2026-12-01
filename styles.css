@@ -36,6 +36,7 @@
     color-scheme: dark;
     --bg: #0b0b0f;
     --status-bar-bg: #0b0b0f;
+    --surface: #17171d;
     --surface-2: #22222b;
     --surface-glass: rgba(23, 23, 29, 0.84);
     --border: rgba(255, 255, 255, 0.08);
@@ -124,8 +125,6 @@ button {
 .app-shell {
   position: fixed;
   inset: 0;
-  height: 100vh;
-  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1080,6 +1079,37 @@ button {
 
 .tab-item.is-active {
   color: var(--accent);
+}
+
+/* ---- Mobile / iPhone: layout ancorato allo schermo ---- */
+@media (max-width: 767px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .app-shell {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  /* Tabbar ancorata al fondo dello schermo, sopra l'home indicator */
+  .bottom-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  /* Spazio in fondo ai contenuti, così la tabbar non copre nulla */
+  .main-content {
+    padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 24px);
+  }
 }
 
 /* Modals (Bottom sheet on iPhone, Centered dialog on Mac) */

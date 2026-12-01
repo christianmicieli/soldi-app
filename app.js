@@ -356,10 +356,12 @@
   }
 
   function cycleTheme() {
-    const order = ['system', 'light', 'dark'];
     const labels = { system: 'Tema automatico', light: 'Tema chiaro', dark: 'Tema scuro' };
-    const idx = order.indexOf(state.settings.theme);
-    state.settings.theme = order[(idx + 1) % order.length];
+    // Alterna sempre tra chiaro e scuro in base a ciò che si vede ora
+    // (l'opzione "automatico" resta selezionabile dalle impostazioni).
+    const t = state.settings.theme;
+    const isDarkNow = t === 'dark' || (t === 'system' && Boolean(systemDarkQuery && systemDarkQuery.matches));
+    state.settings.theme = isDarkNow ? 'light' : 'dark';
     saveSettings();
     applyTheme();
     showToast(labels[state.settings.theme]);
